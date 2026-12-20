@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#171A21">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="プロンプト工房">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>イラストプロンプト工房</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body data-tab="build">
+
+<header class="app-header">
+  <span class="brand">イラストプロンプト工房</span>
+  <nav class="tabs" id="tabs">
+    <button class="tab is-active" data-tab="build">作成</button>
+    <button class="tab" data-tab="analyze">解析</button>
+    <button class="tab" data-tab="manage">辞書</button>
+    <button class="tab" data-tab="recipes">保存済み</button>
+  </nav>
+  <label class="model">
+    <span class="model-k">モデル</span>
+    <select id="buildCheckpoint" aria-label="チェックポイント（モデル）"></select>
+  </label>
+  <span class="header-status" id="headerStatus"></span>
+  <button class="tab icon-btn" data-tab="tips" title="コツ" aria-label="コツ">？</button>
+  <button class="tab icon-btn" data-tab="settings" title="設定" aria-label="設定">⚙</button>
+</header>
+
+<main>
+
+<!-- ============ 作成（三面作業台） ============ -->
+<section class="panel is-active" id="panel-build">
+  <div class="wb">
+
+    <nav class="wb-rail" id="rail" aria-label="ジャンル"></nav>
+
+    <section class="wb-pick">
+      <div class="wb-search">
+        <span class="wb-search-icon" aria-hidden="true">⌕</span>
+        <input type="search" id="promptSearch" placeholder="タグを探す（例: 銀髪 / silver / ついんてーる）" autocomplete="off">
+        <kbd>Ctrl K</kbd>
+      </div>
+      <div id="categoryList" class="wb-cats"></div>
+    </section>
+
+    <aside class="wb-out">
+      <div class="wb-out-scroll">
+        <p class="wb-summary" id="buildSummary"></p>
+
+        <div class="wb-sec">
+          <div class="wb-lbl">
+            <span>ポジティブ</span>
+            <span class="legend">
+              <span><i class="dot bg-person"></i>人物</span><span><i class="dot bg-outfit"></i>服</span><span><i class="dot bg-comp"></i>構図</span><span><i class="dot bg-style"></i>画風</span><span><i class="dot bg-req"></i>モデル必須</span>
+            </span>
+          </div>
+          <div class="wb-prompt" id="outPositive"></div>
+          <div class="meter"><span id="posMeter"></span></div>
+          <div class="meter-txt"><span id="posHint"></span><span id="posChunk"></span></div>
+          <div class="break-row">
+            <label for="breakMode">BREAK</label>
+            <select id="breakMode">
+              <option value="off">提案だけ（自分で入れる）</option>
+              <option value="auto">自動で入れる（75を超えるとき）</option>
+              <option value="color">自動で入れる（色移り対策も）</option>
+            </select>
+          </div>
+          <ul class="wb-breaks" id="breakBox"></ul>
+        </div>
+
+        <ul class="wb-checks" id="buildChecks"></ul>
+
+        <div class="wb-sec">
+          <div class="wb-lbl">
+            <span>選択中 <b id="selCount">0</b></span>
+            <span class="wb-lbl-act">
+              <label class="auto-sort" title="タグを足すたびに推奨順（ジャンルの並び順）へ自動で並べる"><input type="checkbox" id="optAutoSort"> 自動整列</label>
+              <button type="button" id="sortSel" title="被写体→属性→構図→画風→品質 の推奨順に並べ替える">推奨順に並べる</button>
+              <button type="button" id="clearSel">全部外す</button>
+            </span>
+          </div>
+          <div id="selectedList" class="wb-sel"></div>
+          <div class="free-row">
+            <input type="text" id="freeInput" placeholder="自由入力（カンマ区切り・LoRA可）">
+            <button type="button" class="btn" id="freeAdd">追加</button>
+          </div>
+        </div>
+
+        <details class="wb-sec wb-neg">
+          <summary class="wb-lbl"><span>ネガティブ <b id="negCount"></b></span><span class="wb-open">開く</span></summary>
+          <div class="wb-prompt" id="outNegative"></div>
+          <div class="meter-txt"><span id="negHint"></span></div>
+        </details>
+
+        <details class="wb-sec wb-req">
+          <summary class="wb-lbl"><span>このモデルで自動で入るもの</span><span class="wb-open">開く</span></summary>
+          <div id="requiredBox"></div>
+        </details>
+      </div>
+
+      <div class="wb-foot">
+        <button type="button" class="btn-copy" id="copyPos">ポジティブをコピー</button>
+        <button type="button" class="btn-sub" id="copyNeg">ネガ</button>
+        <button type="button" class="btn-sub" id="saveRecipe" title="選択状態ごと保存する">保存</button>
+      </div>
+    </aside>
+
+  </div>
+</section>
+
+<!-- ============ 解析 ============ -->
+<section class="panel" id="panel-analyze">
+  <div class="page-head"><h1>解析</h1><p>生成サイトからコピーしたプロンプトを貼ると、1タグずつ日本語に直してジャンル別に並べ替える。</p></div>
+  <div class="card">
+    <label class="field">
+      <span class="field-label">ポジティブ</span>
+      <textarea id="anaPositive" rows="6" placeholder="masterpiece, best quality, 1girl, solo, (silver hair:1.2), long hair, blue eyes, full body, standing, simple background, &lt;lora:sample:0.8&gt;"></textarea>
+    </label>
+    <label class="field">
+      <span class="field-label">ネガティブ（任意）</span>
+      <textarea id="anaNegative" rows="3" placeholder="worst quality, low quality, bad hands"></textarea>
+    </label>
+    <label class="field">
+      <span class="field-label">照合するチェックポイント（必須プロンプトの過不足を見る）</span>
+      <select id="anaCheckpoint"></select>
+    </label>
+    <label class="chk"><input type="checkbox" id="anaAddRequired"> 整理するとき、足りないモデル必須タグを先頭に補う</label>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="anaRun">解析する</button>
+      <button class="btn" id="anaOrganize" title="全角カンマ・重なり・並び順・強調の書き方を直したプロンプトを作る">整理する</button>
+      <button class="btn" id="anaToBuild" disabled title="解析したプロンプトを、作成タブの選択としてそのまま読み込む（今の選択は置き換わる）">作成タブに読み込む</button>
+      <button class="btn btn-ghost" id="anaClear">クリア</button>
+    </div>
+  </div>
+
+  <div id="anaOrganized"></div>
+  <div id="anaResult" class="ana-result"></div>
+</section>
+
+<!-- ============ 辞書（登録・編集） ============ -->
+<section class="panel" id="panel-manage">
+  <div class="page-head"><h1>辞書</h1><p>ジャンル・タグ・モデル別の必須プロンプトを自分用に育てる。編集はその場で保存される。</p></div>
+  <div class="card">
+    <h2>ジャンル</h2>
+    <p class="note">並び順は数字が小さいほど上。「排他」を付けると、2つ以上選んだときに警告する（髪色など）。</p>
+    <div class="tbl-wrap"><table class="tbl" id="catTable"></table></div>
+    <h3>ジャンルを追加</h3>
+    <div class="form-row">
+      <input type="text" id="catName" placeholder="ジャンル名（例: アクセサリー）">
+      <input type="number" id="catOrder" placeholder="並び順" value="200" style="max-width:110px">
+      <label class="chk"><input type="checkbox" id="catExclusive"> 排他</label>
+      <label class="chk"><input type="checkbox" id="catNegative"> ネガティブ欄に出す</label>
+      <button class="btn btn-primary" id="catAdd">追加</button>
+    </div>
+    <div class="form-row">
+      <input type="text" id="catDesc" placeholder="説明（任意）">
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>タグ</h2>
+    <div class="form-row">
+      <select id="pmFilterCat"></select>
+      <input type="search" id="pmSearch" placeholder="検索">
+      <span class="note" id="pmCount"></span>
+    </div>
+    <h3>タグを追加</h3>
+    <div class="form-row">
+      <select id="pmCat"></select>
+      <input type="text" id="pmEn" placeholder="英語プロンプト（カンマ区切りで複数タグ可）">
+      <input type="text" id="pmJa" placeholder="日本語での意味">
+      <button class="btn btn-primary" id="pmAdd">追加</button>
+    </div>
+    <div class="form-row">
+      <input type="text" id="pmNote" placeholder="メモ（任意：使いどころ・注意点）">
+    </div>
+    <div class="tbl-wrap"><table class="tbl" id="pmTable"></table></div>
+  </div>
+
+  <div class="card">
+    <h2>チェックポイント（モデル別の必須プロンプト）</h2>
+    <p class="note">ここに登録した内容が、作成タブでモデルを選んだときに自動で先頭へ入る。数値は目安なので、実際のモデルカードに合わせて直して使う。</p>
+    <div id="cpList"></div>
+    <h3>チェックポイントを追加</h3>
+    <div class="form-row">
+      <input type="text" id="cpName" placeholder="モデル名">
+      <button class="btn btn-primary" id="cpAdd">追加</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 保存済み ============ -->
+<section class="panel" id="panel-recipes">
+  <div class="page-head"><h1>保存済み</h1><p>作成タブの「保存」で追加される。読み込むと選択状態ごと復元する。</p></div>
+  <div class="card">
+    <div id="recipeList"></div>
+  </div>
+</section>
+
+
+<!-- ============ コツ ============ -->
+<section class="panel" id="panel-tips">
+  <div class="page-head"><h1>コツ</h1><p>プロンプト設計のリサーチの要約。</p></div>
+  <div class="card">
+    <h2>1. 並び順がいちばん効く</h2>
+    <p class="note">CLIP系のテキストエンコーダは前のトークンほど影響が強く、後ろほど薄まる。迷ったらこの順に並べる。</p>
+    <div class="tips-order">
+      <span>品質／スコア</span><span>→</span><span>アーティスト・LoRAトリガー</span><span>→</span><span>人数・キャラ</span><span>→</span><span>レーティング</span><span>→</span><span>容姿（年齢・体型・髪・目）</span><span>→</span><span>服装</span><span>→</span><span>ポーズ</span><span>→</span><span>構図・カメラ</span><span>→</span><span>背景・光</span><span>→</span><span>雰囲気・年代</span>
+    </div>
+    <p class="note">※ Animagine系だけは公式が「1girl, キャラ名, 作品名」を最優先と書いており、品質タグを末尾に置く流派もある。両方試して当たる方を採用する。作成タブの「推奨順に並べる」でこの順に整列できる。</p>
+  </div>
+
+  <div class="card">
+    <h2>2. 強調は 0.8〜1.3 に収める</h2>
+    <ul class="tips-list">
+      <li><code>(tag)</code>＝1.1倍、<code>((tag))</code>＝1.21倍、<code>[tag]</code>＝約0.91倍。<code>(tag:1.3)</code> は「ちょうど1.3倍」で、括弧の1.1倍は掛からない。</li>
+      <li>1.5を超えると色が飽和して線が溶ける。まず順番で解決し、それでも足りないときだけ重みを触る。</li>
+      <li>A1111には「強調の総量」の上限があり、盛りすぎると弱いタグから無視される。強調するタグは2〜3個まで。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>3. 75トークンの壁とBREAK</h2>
+    <ul class="tips-list">
+      <li>CLIPは75トークン単位で処理する。超えた分は次のチャンクに回され、チャンクをまたぐと関係が切れる。</li>
+      <li><code>BREAK</code> を書くとそこで区切れる。人物Aと人物Bの属性が混ざるときは、人物ごとにBREAKで挟む。</li>
+      <li><b>どこに入れるか</b>：作成タブの出力の下に提案が出る。75を超えるときは、75以内で最後の「種類の境目」（人物→服など）で区切るのが基本。書かなくてもA1111は75で自動的に区切る（直前のカンマまで少し戻る）ので大きくは壊れないが、まとまりの途中で切れることがある。「自動で入れる」にすると出力にだけ入り、選択中リストはそのまま。</li>
+      <li><b>色移り対策</b>（経験則）：髪・目の色と服の色を別のチャンクに分けると、色が移りにくくなることがある。効き目はモデル次第なので、効かなければ外す。</li>
+      <li><b>使える場所</b>：A1111・Forge系のWebUI。<b>ComfyUIの標準の CLIP Text Encode は BREAK を解釈しない</b>（「break」という単語として読まれる。手元のComfyUIのソースで確認）。ComfyUIで使うなら、BREAKで分けて別々にエンコードして連結する <b>Impact Pack の Wildcard Encode</b> 系ノードを通す（手元のImpact Packのソースで確認）。NovelAI・Flux・DALL·Eには無い。</li>
+      <li>長ければ良いわけではない。効いていないタグを削る方が精度は上がる。1枚のプロンプトは30〜50タグが扱いやすい上限。</li>
+      <li>作成タブのトークン数は、SD1.5・SDXL系（Illustrious・Pony等）が使うCLIPのトークナイザーで実際に数えた値。<b>1タグ＝1トークンではない</b>：<code>wide hips</code> は wide / hips の2、区切りのカンマも1つ数える。見慣れない単語は細かく割れて増える。Flux・DALL·Eなど自然文のモデルは別の数え方になる。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>4. ネガティブは短く、狙って書く</h2>
+    <ul class="tips-list">
+      <li>ネガティブは「ポジティブがその要素を描いた後」に打ち消す形で効く（ECCV 2024の研究）。最初から全部消えるわけではない。</li>
+      <li>逆に、序盤から強く指定すると<b>指定した物を呼び出してしまう</b>現象（Reverse Activation）が報告されている。消えないときは重ねるより言い換える。</li>
+      <li>10〜20語で足りる。定番の品質系＋今回消したいものだけ。ポジティブと矛盾するタグ（blurry と depth of field、monochrome の両建て）を入れない。</li>
+      <li>手の崩れはネガティブより ADetailer / inpaint の方が確実。</li>
+      <li><b>選び方</b>：作成タブのネガは目的別に分かれている（品質・体・顔・構図・文字・画風・色・余計なもの・露出よけ・モデル別）。先頭の<b>「ネガティブの定番セット」</b>から1つ押して、足りないものだけ足すのが早い。全体で5〜15語が目安。</li>
+      <li><b>埋め込み</b>（EasyNegative・badhandv4・zPDXL-neg など）は、そのファイルを入れていなければ効かない。SD1.5系の埋め込みはSDXL系では効かず、<code>zPDXL-neg</code> はPony専用。</li>
+      <li><b>ポジティブと矛盾させない</b>：ドット絵を作るのに <code>pixelated</code>、デフォルメを狙うのに <code>deformed</code> をネガに入れる、といった打ち消しに注意する。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>5. モデルによって「正解の文法」が違う</h2>
+    <div class="tbl-wrap"><table class="tbl">
+      <tr><th>系統</th><th>書き方</th><th>必須</th></tr>
+      <tr><td>Illustrious / NoobAI</td><td>Danbooruタグ列</td><td>masterpiece, best quality 系＋アーティストタグ＋年代タグ</td></tr>
+      <tr><td>Pony V6</td><td>Danbooruタグ列</td><td>score_9 → score_4_up の6段（公式推奨）＋ source_anime。rating_safe / rating_questionable / rating_explicit で健全度。clip skip 2</td></tr>
+      <tr><td>Animagine XL</td><td>Danbooruタグ列（順序が厳密）</td><td>1girl/1boy → キャラ名 → 作品名 → レーティング</td></tr>
+      <tr><td>SD1.5</td><td>タグ列＋強調構文</td><td>品質タグ、負の埋め込み（EasyNegative等）</td></tr>
+      <tr><td>Flux.1</td><td>自然文（50語前後）</td><td>なし。品質タグの盛りすぎは逆効果、ネガティブも基本使えない</td></tr>
+      <tr><td>DALL·E 3 / GPT Image</td><td>自然文で会話しながら直す</td><td>なし</td></tr>
+      <tr><td>Midjourney</td><td>名詞句＋パラメータ</td><td>--ar / --s などのパラメータ</td></tr>
+    </table></div>
+  </div>
+
+  <div class="card">
+    <h2>6. 用途別のツボ</h2>
+    <ul class="tips-list">
+      <li><b>立ち絵</b>：<code>full body, standing, straight-on, looking at viewer</code> ＋ 縦長解像度（SDXLなら832x1216）。足の見切れは <code>shoes</code> など足元のタグと <code>cropped</code> のネガティブで減る。背景は <code>simple background, white background</code>。透過は生成後に切り抜く。</li>
+      <li><b>差分</b>：seedと構成を固定し、<b>表情タグだけ</b>差し替える。プロンプトを1語でも足すと別人になるので、差分に使う語は最初から入れておく。</li>
+      <li><b>ピクセルアート</b>：生成物は下地で、整形が本体。最近傍で縮小＋減色して初めてドット絵になる。<code>each pixel is drawn as a 4x4 grid of pixels</code> のように<b>後で縮める倍率を先に教える</b>と粒が揃いやすい。解像度は「最終サイズ×整数倍」で逆算する（128×128が欲しいなら1792×1792で生成して最近傍で縮小）。ネガティブに <code>anti aliasing</code> と <code>gradient</code> を入れるのが定石。Hires fixは輪郭が滲むので使わない。スプライトシートを一発で出そうとせず、1コマずつ作って並べる。根拠は <code>D:\Claude code記録\リサーチ\画像生成AI技術\顔の一貫性と品質安定の完全報告書（イラスト・ピクセルアート）.md</code>。</li>
+      <li><b>キャラの一貫性</b>：seedだけでは足りない。容姿タグを定型文として固定し、本気で揃えるならLoRA。三面図を先に作って参照にするのも有効。</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>7. 詰まったときの手順</h2>
+    <ol class="tips-list tips-ol">
+      <li>タグを足す前に、まず<b>順番を前に動かす</b>。</li>
+      <li>それでも駄目なら重みを 1.2 → 1.3 と小刻みに。</li>
+      <li>効いていないタグを削る。長さは精度を下げる。</li>
+      <li>矛盾（ポジとネガの両建て、髪色2つ、構図2つ）を潰す。作成タブの右下と解析タブが検出する。</li>
+      <li>プロンプトで解決しない領域（手・小物・文字）は inpaint / ControlNet に回す。</li>
+    </ol>
+    <p class="note">詳しい根拠と出典は <code>D:\Claude code記録\リサーチ\画像生成AI技術\優れた画像生成プロンプトの作り方.md</code> にまとめてある。</p>
+  </div>
+</section>
+
+<!-- ============ 設定 ============ -->
+<section class="panel" id="panel-settings">
+  <div class="page-head"><h1>設定</h1></div>
+  <div class="card">
+    <h2>データ</h2>
+    <p class="note">保存先はこのブラウザのlocalStorage。別PCへ移すときはJSONで書き出す。</p>
+    <div class="btn-row">
+      <button class="btn" id="exportJson">JSONに書き出す</button>
+      <label class="btn btn-file">JSONを読み込む<input type="file" id="importJson" accept="application/json" hidden></label>
+      <button class="btn btn-danger" id="resetData">初期データに戻す</button>
+    </div>
+    <div class="stat" id="dataStat"></div>
+  </div>
+
+  <div class="card" id="phoneCard">
+    <h2>スマホ（iPhone）で使う</h2>
+    <p class="note">公開版 <code>https://shido0131.github.io/illust-prompt-studio/</code> を iPhone の Safari で開き、共有ボタン →「ホーム画面に追加」。一度開けば電波が無くても動く。</p>
+    <p class="note">データ（辞書・保存済み・設定）は端末ごとに別々。PC の内容をスマホへ移すときは、PC で「JSONに書き出す」→ ファイルを iPhone へ送る（AirDrop・LINE・iCloud Drive など）→ スマホで「JSONを読み込む」。</p>
+  </div>
+
+  <div class="card">
+    <h2>出力の設定</h2>
+    <label class="chk"><input type="checkbox" id="optQualityFirst" checked> 品質・基本ジャンルを先頭にまとめる</label>
+    <label class="chk"><input type="checkbox" id="optLowercase"> 出力を小文字に統一する</label>
+    <label class="chk"><input type="checkbox" id="optSpaceUnderscore"> アンダースコアを半角スペースに直す（long_hair → long hair）</label>
+    <label class="chk"><input type="checkbox" id="optModSplit"> 服の色・柄を別々のタグに分ける（red plaid skirt → red skirt, plaid skirt）</label>
+    <p class="note">分けるとDanbooruの単品タグそのものになるので、タグで学習したモデル（Illustrious・Pony等）には通りやすい。代わりにトークンを多く使う。</p>
+  </div>
+
+  <div class="card">
+    <h2>使い方</h2>
+    <ol class="howto">
+      <li><b>作成</b>：上でモデルを選ぶと必須プロンプトが自動で入る。左でジャンルを選び、中央のタグを押す。右の出力をコピーする。強調は右の選択中リストの − ＋ で 0.1 刻み。</li>
+      <li><b>服の色</b>：服は「服装（一式）・アウター・トップス・パンツ・スカート・靴・靴下・アクセサリー」に分かれている。各ジャンルの見出しの下で色を選ぶと、そのジャンルで選んだタグとこれから足すタグにまとめて色が付く（white shirt, black pleated skirt）。1つだけ変えるときや柄・形を付けるときは、右の選択中リストの「色・柄」。</li>
+      <li><b>自動で整理</b>：作成タブの「自動で並べる」をオンにすると、タグを足すたびに推奨順に並ぶ。解析タブの「整理する」は、貼り付けたプロンプトの全角カンマ・重なり・並び順・強調の書き方を直す（BREAKの区間をまたいでは動かさない）。</li>
+      <li><b>トークン数</b>：選択中リストの右の数字がそのタグのトークン数。出力の下の合計はカンマも含めたCLIPの実数。</li>
+      <li><b>ショートカット</b>：<code>Ctrl+K</code> または <code>/</code> でタグ検索へ。検索中に <code>Enter</code> で先頭のタグを追加、<code>Esc</code> で検索を消す。ひらがなとカタカナは区別しない。</li>
+      <li><b>解析</b>：他所のプロンプトを貼ると日本語に直し、未登録タグ・重複・排他違反（髪色2つなど）・必須プロンプトの不足を指摘する。未登録タグはその場で登録できる。</li>
+      <li><b>辞書</b>：ジャンル／タグ／モデル必須プロンプトを自分用に育てる。</li>
+    </ol>
+  </div>
+</section>
+
+</main>
+
+<!-- スマホ（幅680px以下）の作成タブだけに出る下のバー：タグ選び ⇄ 出力 の切り替えとコピー -->
+<nav class="mbar" id="mbar" aria-label="作成タブの切り替え">
+  <button type="button" id="mbarPick" class="is-on">タグを選ぶ</button>
+  <button type="button" id="mbarOut">出力・選択中 <b id="mbarCount">0</b></button>
+  <button type="button" id="mbarCopy" class="mbar-copy">コピー</button>
+</nav>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="src/data.js"></script>
+<script src="src/clip-merges.js"></script>
+<script src="src/clip-count.js"></script>
+<script src="src/app.js"></script>
+</body>
+</html>
